@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apply | Remote Personal Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<main><a href="index.html">Back to the role</a><h2>Your application</h2>
+<nav class="steps" id="nav" aria-label="Application steps"></nav><form id="f" novalidate>
+<fieldset><legend>About you</legend><label>Full name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Phone / WhatsApp<input name="phone" required></label><label>Country and city<input name="location" required></label><label>Hours available per week<input name="hours" type="number" min="1" max="80" required></label></fieldset>
+<fieldset><legend>Your skills and experience</legend><label>Relevant experience (email, newsletters, reports, social media, office, bookkeeping)<textarea name="experience" rows="5" required></textarea></label><label>Tools you use (e.g. Excel, Canva, Mailchimp)<input name="tools"></label></fieldset>
+<fieldset><legend>Marketing task (under 200 words in total)</legend><label>I am marketing a<select name="medium"><option>Book</option><option>Music</option><option>Movie</option></select></label><label>Strategy<textarea name="strategy" class="w" rows="4" required></textarea></label><label>Daily events<textarea name="daily" class="w" rows="4" required></textarea></label><label>Your unique point of view<textarea name="pov" class="w" rows="3" required></textarea></label><p id="count" aria-live="polite">0 / 199 words</p></fieldset>
+<fieldset><legend>Weekly pay you are asking (US$)</legend><div class="rates" id="rates"></div></fieldset>
+<fieldset><legend>Why you</legend><label>What makes you unique for the role?<textarea name="unique" rows="4" required></textarea></label><label>Upload CV (PDF, DOC or DOCX, up to 5 MB)<input id="cv" type="file" accept=".pdf,.doc,.docx" required></label><label>Additional information<textarea name="extra" rows="4"></textarea></label><label><input type="checkbox" required style="width:auto"> I agree that my details and CV may be stored and reviewed for this job.</label></fieldset><input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button type="button" class="ghost" id="back">Back</button><button type="button" id="next">Continue</button><button id="send">Send application</button><p id="msg" role="status"></p></form></main>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+for(let r=10;r<=50;r+=5)$('rates').insertAdjacentHTML('beforeend',`<label><input type="radio" name="rate" value="${r}" required><span>$${r}</span></label>`);
+const words=()=>[...document.querySelectorAll('.w')].map(t=>t.value).join(' ').split(/\s+/).filter(Boolean).length;
+const sets=[...document.querySelectorAll('fieldset')],names=['You','Skills','Task','Pay','CV'];let at=0;
+names.forEach((n,i)=>$('nav').insertAdjacentHTML('beforeend',`<button type="button">${n}</button>`));
+const tabs=[...$('nav').children];
+function show(i){at=i;sets.forEach((s,j)=>s.hidden=j!==i);tabs.forEach((t,j)=>{t.className=j<i?'done':'';j===i?t.setAttribute('aria-current','step'):t.removeAttribute('aria-current')});
+$('back').hidden=i===0;$('next').hidden=i===4;$('send').hidden=i!==4;$('msg').textContent='';scrollTo(0,0)}
+function valid(i){const bad=[...sets[i].querySelectorAll('input,select,textarea')].find(x=>!x.checkValidity());
+if(bad){show(i);bad.reportValidity();return false}
+if(i===2&&words()>199){show(i);$('msg').textContent='Shorten the task to under 200 words.';return false}return true}
+const go=i=>{for(let j=0;j<i;j++)if(!valid(j))return;show(i)};
+tabs.forEach((t,i)=>t.onclick=()=>go(i));$('next').onclick=()=>go(at+1);$('back').onclick=()=>show(at-1);
+const skip=['file','checkbox'],fields=[...$('f').elements].filter(x=>x.name&&x.name!=='website'&&!skip.includes(x.type));
+try{const d=JSON.parse(localStorage.getItem('draft')||'{}');fields.forEach(x=>{if(d[x.name]==null)return;if(x.type==='radio')x.checked=x.value===d[x.name];else x.value=d[x.name]})}catch(e){}
+$('f').oninput=()=>{$('count').textContent=words()+' / 199 words';const d={};fields.forEach(x=>{if(x.type!=='radio'||x.checked)d[x.name]=x.value});try{localStorage.setItem('draft',JSON.stringify(d))}catch(e){}};
+$('count').textContent=words()+' / 199 words';show(0);
+$('f').onsubmit=async e=>{e.preventDefault();if(at<4)return go(at+1);for(let i=0;i<5;i++)if(!valid(i))return;
+const say=t=>$('msg').textContent=t,file=$('cv').files[0];
+if(!/\.(pdf|docx?)$/i.test(file.name)||file.size>5e6)return say('Choose a PDF, DOC or DOCX under 5 MB.');
+if(!SCRIPT_URL)return say('Applications are not switched on yet (SCRIPT_URL is empty).');
+$('send').disabled=true;say('Sending…');
+try{const d=Object.fromEntries(new FormData($('f')));d.action='apply';d.fileName=file.name;
+d.file=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(file)});
+const j=await(await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify(d)})).json();
+if(!j.ok)throw Error(j.error);$('f').reset();try{localStorage.removeItem('draft')}catch(e){}show(0);say('Application sent. Thank you.')}
+catch(x){say('Not sent: '+x.message+'. Please try again.')}$('send').disabled=false};
+</script>

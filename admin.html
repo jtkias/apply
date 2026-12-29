@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Applications dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<meta name="robots" content="noindex"><main><h2>Applications</h2>
+<form id="login"><label>Admin key<input id="key" type="password" required></label><button>Open dashboard</button></form><p id="msg" role="status"></p>
+<div id="app" hidden><div class="grid" id="tiles"></div><label>Search by name or skill<input id="q" type="search"></label><button id="tS">Summary</button><button id="tC" class="ghost">Full profiles</button><button id="json" class="ghost">Download JSON</button><button id="csv" class="ghost">Download for Excel (CSV)</button><div id="view"></div></div></main>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let list=[],key='';
+const call=async d=>{const j=await(await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({...d,key})})).json();if(!j.ok)throw Error(j.error);return j};
+$('login').onsubmit=async e=>{e.preventDefault();key=$('key').value;$('msg').textContent='Loading…';
+try{list=(await call({action:'list'})).data.sort((a,b)=>b.overall-a.overall);$('login').hidden=true;$('app').hidden=false;$('msg').textContent=list.length+' applications';summary()}catch(x){$('msg').textContent='Could not open: '+x.message}};
+let group='All';
+const shown=a=>(group==='All'||a.group===group)&&(a.name+' '+a.strengths).toLowerCase().includes($('q').value.toLowerCase());
+function tiles(){$('tiles').innerHTML=['All','Strong','Possible','Weak'].map(g=>`<button data-g="${g}" class="${g===group?'':'ghost'}">${g}: ${list.filter(a=>g==='All'||a.group===g).length}</button>`).join('')}
+function summary(){tiles();$('view').innerHTML='<div class="grid">'+(list.map((a,i)=>!shown(a)?'':`<div class="card"><h3>${i+1}. ${esc(a.name)}</h3><p>${esc(a.group)}, ${a.overall}/100, $${esc(a.rate)} a week</p><div class="bar"><i style="width:${Number(a.overall)||0}%"></i></div><p>${esc(a.strengths||'No skills detected')}</p><button data-i="${i}">View profile</button></div>`).join('')||'<p>No applications match.</p>')+'</div>'}
+$('tiles').onclick=e=>{const b=e.target.closest('button');if(b){group=b.dataset.g;summary()}};$('q').oninput=summary;
+function cards(open){tiles();$('view').innerHTML=['Strong','Possible','Weak'].map(g=>`<h2>${g}</h2>`+list.map((a,i)=>a.group!==g||(open==null&&!shown(a))?'':`<details id="c${i}"><summary>${i+1}. ${esc(a.name)}, ${a.overall}/100</summary><div class="pre">Strengths: ${esc(a.strengths||'none detected')}
+Weaknesses: ${esc(a.weaknesses||'none detected')}
+${['email','phone','location','hours','rate','cvRead','experience','tools','medium','strategy','daily','pov','unique','extra'].map(k=>`${k}: ${esc(a[k])}`).join('\n')}
+<a href="${esc(a.cvUrl)}" target="_blank" rel="noopener">Open CV</a>
+<button data-mail="interview" data-i="${i}">Invite to interview</button><button data-mail="followup" data-i="${i}">Follow up</button><button data-mail="decline" data-i="${i}">Decline</button></div></details>`).join('')).join('');
+if(open!=null){$('c'+open).open=true;$('c'+open).scrollIntoView()}}
+$('view').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const a=list[b.dataset.i];
+if(!b.dataset.mail)return cards(b.dataset.i);
+if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Click again to email '+a.email;return}
+b.disabled=true;try{await call({action:'mail',id:a.id,type:b.dataset.mail});b.textContent='Sent'}catch(x){b.textContent='Failed: '+x.message}};
+$('tS').onclick=summary;$('tC').onclick=()=>cards();
+const save=(n,t)=>{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([t]));l.download=n;l.click()};
+$('json').onclick=()=>save('applications.json',JSON.stringify(list,null,2));
+$('csv').onclick=()=>{if(!list.length)return;const q=v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',h=Object.keys(list[0]);save('applications.csv','\ufeff'+[h,...list.map(a=>h.map(k=>a[k]))].map(r=>r.map(q).join(',')).join('\n'))};
+</script>
